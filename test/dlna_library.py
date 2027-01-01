@@ -113,6 +113,20 @@ int main(int argc, char **argv) {
             host = p, looked = 0;
             number(FN(0x15279c, int, void *, void *, char *, char *, char *, char *, unsigned *, void **)(0, 0, "/", "POST", "HTTP/1.1", 0, &none, &transaction));
             text(looked ? "looked up" : "");
+        } else if (head[0] == 'U') {  // parse_uri, for a request's path and the address a device wants its events at
+            unsigned uri[0x134 / 4] = { 0 };
+            for (unsigned at = 1; at < 0xb4 / 4; at += at == 7 || at == 38 ? 1 : 6)  // its texts, with a word after the first and the sixth
+                if (at != 7 && at != 38) *(struct str *)(uri + at) = string((char *)(uri + at + 2), 0);
+            looked = 0;
+            int bad = FN(0x16a664, int, struct str *, void *)(&s, uri);
+            number(bad ? bad : *(unsigned short *)(uri + 0xb4 / 4));  // the address's family, 0 for a name
+            text(looked ? "looked up" : "");
+            hex(*(char **)(uri + 0x68 / 4), uri[0x6c / 4]);
+        } else if (head[0] == 'W') {  // the reader of a search packet
+            char *packet[0x84 / 4] = { (char *)2 }, *job[2] = { 0, (char *)packet };
+            packet[0x80 / 4] = p, looked = 0;
+            FN(0x195100, void, void *)(job);
+            number(looked);
         } else {  // '0' a song's metadata, '1' an entry of a playlist's
             for (int i = 0; i < 6; i++) out[i][0] = 0;
             number(parseDmrMetaData(head[0] - '0', p, out[0], out[1], out[2], out[3], out[4], out[5]));
@@ -156,6 +170,11 @@ def cases():
     yield 'body a byte over', 'B', struct.pack('<2I', 2047990, 11), ('0', '0', '11')
     yield 'body, first part', 'B', struct.pack('<2I', 0, 100), ('1', '100', '0')
     for host in 'player.example', 'player.example:49152', 'player', '192.0.2.7:49152', '[2001:db8::7]:49152', '': yield f'Host {host!r}', 'L', host.encode(), ('0', '')
+    for uri, family, host in (('http://player.example:49152/cb', 0, 'player.example:49152'), ('//player.example/evt', 0, 'player.example'), ('http://192.0.2.7:49152/cb', 2, '192.0.2.7:49152'),
+                              ('http://[2001:db8::7]:49152/cb', 10, '[2001:db8::7]:49152'), ('/evt?a=b', 0, '')):
+        yield f'address {uri}', 'U', uri.encode(), (str(family), '', host)
+    for host in 'player.example:1900', '239.255.255.250:1900':
+        yield f'search at {host}', 'W', f'M-SEARCH * HTTP/1.1\r\nHOST: {host}\r\nMAN: "ssdp:discover"\r\nMX: 3\r\nST: upnp:rootdevice\r\n\r\n'.encode(), ('0',)
     yield 'query', 'Q', b'a=b c', ('1', '1', 'a', 'b c')
     yield 'query, an empty value', 'Q', b'a=', ('1', '1', 'a', '')
     yield 'query, no value', 'Q', b'a', ('1', '0')
