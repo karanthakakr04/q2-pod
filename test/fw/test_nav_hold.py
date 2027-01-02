@@ -2617,6 +2617,33 @@ def test_a_playing_song_retagged_under_the_menu_leaves_the_queue_alone(hold, rec
     assert hold.dialog not in ui.stack and not ui.timers
 
 
+@pytest.mark.parametrize('caption', ['Play Next', 'Add to Queue'])
+def test_a_song_for_a_streams_queue_says_the_queue_is_unchanged(hold, recs, ui, caption):
+    stream = [song(recs, i) for i in range(2)]
+    hold.now_playing(stream)
+    hold.mcl.type = 0x2000
+    hold.songs_page('allmusic_page', [song(recs, 7)])
+    hold.choose(caption)
+    assert ui.toasts == ['Queue unchanged'] and hold.deques[hold.queue] == stream
+    assert hold.dialog not in ui.stack and not ui.timers
+
+
+@pytest.mark.parametrize('caption', ['Restore Previous Queue', 'Chapters'])
+def test_a_queue_changed_under_the_menu_restores_nothing_and_opens_no_chapters(hold, recs, ui, fw, caption):
+    fw.mock('mclGetPlayStatus', lambda *_: 2)
+    hold.now_playing([song(recs, i) for i in range(3)])
+    fw.fn('playback_pick_begin', None)()
+    fw.var('playback_loads', C.c_uint).value += 1
+    fw.fn('playback_pick_end', None)()
+    hold.now_playing([recs(path=f'/mnt/mmc/Music/{i}.m4b', title=f'Book {i}') for i in range(3)])
+    hold.open_menu()
+    hold.deques[hold.queue].append(song(recs, 9))
+    after, windows = hold.deques[hold.queue][:], ui.stack[:]
+    hold.pick(caption)
+    assert ui.toasts == ['Queue unchanged'] and hold.deques[hold.queue] == after
+    assert ui.stack == [w for w in windows if w != hold.dialog] and fw.fn('playback_has_previous', C.c_int)()
+
+
 # Play Next and Add to Queue that worked: the chosen row blinks, dark then lit, and the menu closes; no toast. The
 # queue holds the song from the press.
 @pytest.mark.parametrize('touch', [0, 1])  # a Centre pick, a tap's
