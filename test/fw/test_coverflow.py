@@ -1612,6 +1612,13 @@ def test_go_to_album_has_nowhere_to_go_only_from_the_page_of_that_album(fw, song
     assert fw.fn('coverflow_shows_album', C.c_int, C.c_void_p)(track.p) == shown
 
 
+@pytest.mark.parametrize('scoped', [0, ARTIST_ALBUMS])
+def test_go_to_album_goes_from_the_covers_to_the_first_album_too(fw, scoped):
+    track, c = Rec(album='Comp', artist='Queen', path='/m/C/1.flac'), cf(fw)
+    c.page, c.scoped, c.albums = 0x77, scoped, Deques(fw).new([track.p])
+    assert not fw.fn('coverflow_shows_album', C.c_int, C.c_void_p)(track.p)
+
+
 @pytest.mark.parametrize('raw', (b'\xc3', b'\xc3A', b'\xe2\x82', b'\xe2\x82A', b'\xf0\x9f\x98', b'\xf0\x9f\x98A'))
 def test_initial_a_cut_sequence_is_hash(fw, raw):
     assert Albums(fw, [raw]).g.initial(0) == ord('#')

@@ -4202,6 +4202,15 @@ def test_play_all_plays_the_decade_s_albums_in_order(fw, ui, song):
     assert [field(r, 'title') for r in queue] == [b'B1', b'B2', b'G1', b'R1'] and at == 0 and cls == LIBRARY
 
 
+def test_an_album_of_a_decade_opens_its_tracks(fw, ui, song):
+    """docs/changelog.md: Era, an album opens its tracks in Cover Flow."""
+    Albums(fw, ui, song)
+    _, page = era_decade(fw, ui)
+    ui.click(page, 2)
+    assert not ui.toasts and ui.top() != page
+    assert fw.fn('coverflow_shows_album', C.c_int, C.c_void_p)(song(b'/m/blue/1.flac', b'B1', album=b'Blue', track=1)) == 1
+
+
 def test_play_all_queues_an_album_split_into_disc_folders_once(fw, ui, song):
     """Each disc folder is a row with no album artist, but Live is one album: its songs are queued at its first row only."""
     albums = Albums(fw, ui, song)
