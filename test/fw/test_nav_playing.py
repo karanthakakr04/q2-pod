@@ -2478,6 +2478,22 @@ def test_the_art_is_ready_once_the_poll_took_this_song_s_cover(fw, ui, now, st):
     assert ready()  # none: stock's placeholder is the answer
 
 
+def test_the_art_of_the_song_before_is_not_the_next_song_s(fw, ui, now, st, mcl):
+    """Cover Flow's landing would hand over to it."""
+    poll, ready = fw.fn('np_art_poll', None), fw.fn('np_art_ready', C.c_int)
+    fw.var('fw_ctx_g_lastcover_url', C.c_char * 1024).value = now.paths[2].value
+    fw.var('g_playcover_type', C.c_ubyte).value = 1
+    poll()
+    assert ready()
+    fw.var('fw_ctx_g_lastcover_url', C.c_char * 1024).value = now.paths[3].value  # the player's on to the next one
+    info = fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716)
+    C.memmove(info, now.paths[3].raw, len(now.paths[3].raw))
+    mcl.pos = 3
+    assert not ready()
+    poll()
+    assert ready()
+
+
 # A card app's URL queue: every song's REC_PATH is "" and a cover by URL leaves g_lastcover_url "", so the type and the
 # track's path are the same for every song; only the file stock's cover thread wrote (its size and time) tells their
 # art apart. The thread clears its request before it downloads, and a cover asked for mid-download lands after it.
@@ -3613,6 +3629,19 @@ def test_the_art_is_the_largest_box_of_its_covers_shape_that_clears_the_glass(fw
     repaint, = ui.due('bc_repaint')  # after the paint, which drops its own invalidates
     ui.run(repaint)
     assert ui.invalidated(big.win) == [big.win] and st.bc_repaint == 0
+
+
+def test_the_full_screen_art_takes_its_covers_shape_as_the_page_paints(fw, ui, mcl, st):
+    """The next song's cover has another shape: the page's own paint fits it, no other call does."""
+    theme(fw, st, CLASSIC)
+    sizes = {b'cover.jpg': (400, 200)}
+    big = Big(fw, ui, mcl, st, image=b'cover.jpg', sizes=sizes)
+    paint = fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)
+    paint(ui.widget(ui.wm, 'another_page', kind='window'), big.canvas.p)
+    assert ui.box(big.img) == (27, 0, 320, 320)
+    paint(big.win, big.canvas.p)
+    _, _, w, h = ui.box(big.img)
+    assert abs(w - 2 * h) <= 1
 
 
 @pytest.mark.parametrize('image, sizes', [(b'default_bigcover', {}), (b'', {})] + [

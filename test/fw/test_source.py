@@ -911,6 +911,18 @@ def test_a_new_cover_is_read_once_a_change(fw):
     assert covers.asked == [b'/tmp/q2-fm.state.jpg'] * 4  # cover=, the title, the track: each a new picture
 
 
+def test_a_song_without_a_cover_after_one_with_shows_the_placeholder(fw):
+    src = Source(fw)
+    src.world.files[b'/tmp/q2-fm.state.jpg'] = GOOD  # the app leaves the last song's picture there
+    src.heard(b'fm', TRACK + b'cover=1\n')
+    covers = Covers(fw, src.world)
+    np = Np(fw, src, art=166)
+    assert len(covers.asked) == 1 and np.images()[-1] != 'default_album_flow'
+    src.heard(b'fm', TRACK.replace(b'Song', b'Next'))
+    np.tick()
+    assert len(covers.asked) == 1 and np.images()[-1] == 'default_album_flow'
+
+
 # The output.
 
 @pytest.mark.parametrize('way, usbvol, level, out', [
