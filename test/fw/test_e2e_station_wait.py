@@ -36,6 +36,17 @@ def test_a_station_starts_once_when_the_link_comes(waiting):
     assert waiting.on(10 * POLL) == 1 and not waiting.q2video.sent
 
 
+def test_a_waiting_station_says_it_connects_and_play_leaves_it_waiting(waiting, fw):
+    raw, since = C.create_string_buffer(4096), C.c_ulonglong()
+    now = fw.fn('station_now', C.c_char_p, C.c_char_p, C.c_uint, C.c_void_p)
+    assert now(raw, len(raw), C.byref(since)) == b'Radio App'
+    assert {b'state=paused', b'title=Alpha', 'codec=Connecting…'.encode()} <= set(raw.value.split(b'\n'))
+    session = fw.fn('station_session', C.c_uint)
+    before = session()
+    fw.fn('station_set_playing', None, C.c_int)(1)
+    assert session() == before and waiting.on(2 * POLL) == 0
+
+
 def test_local_music_chosen_while_a_station_waits_plays_on_when_the_link_comes(waiting, fw):
     status = fw.fn('station_status', C.c_int)
     assert status() == 2  # it counts as playing while it waits

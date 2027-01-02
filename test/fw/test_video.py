@@ -964,11 +964,12 @@ def test_an_ogg_station_shows_the_song_its_stream_starts_with(q2, artist, title,
     assert [n for n, _ in outputs(run.argv)] == [4]  # the sound alone
 
 
-def test_a_utf_8_title_cut_inside_a_character_ends_before_that_character(q2):
-    q2.stations[URL] = [Station(icy('a' * 254 + '\u00e9' + 'b' * 9), sound=500)]  # the é's first byte is the 255th
+@pytest.mark.parametrize('n, cut', [(254, '\u00e9'), (254, '\U0001f3b5'), (253, '\U0001f3b5'), (252, '\U0001f3b5')])
+def test_a_utf_8_title_cut_inside_a_character_ends_before_that_character(q2, n, cut):
+    q2.stations[URL] = [Station(icy('a' * n + cut + 'b' * 9), sound=500)]  # its first byte is the (n + 1)th of 255
     q2.press(b'q', 3000)
     assert radio(q2) == 0
-    assert songs(q2) == ['a' * 254]
+    assert songs(q2) == ['a' * n]
 
 
 def test_a_latin_1_title_keeps_its_last_accent(q2):
