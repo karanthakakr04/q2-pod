@@ -142,6 +142,21 @@ def test_dac_power_off_releases_only_a_stopped_wired_pcm_once(fw, mcl, status, w
     assert not fw.calls('mclOrderStop')  # would clear a saved seek
 
 
+@pytest.mark.parametrize('owner, closes', [(None, 1), ('a card app', 0)])
+def test_the_pcm_closes_as_the_dac_goes_off_not_while_it_counts_down_or_an_app_plays(fw, mcl, owner, closes):
+    if owner:
+        from test_source import TRACK, Source
+        src = Source(fw)
+        src.heard(b'fm', TRACK)
+    sched, timer = Scheduling(fw, status=1), fw.var('fw_ctx_g_dacoff_time', C.c_int)
+    mcl.fd, mcl.preload = 9, 0
+    sent = []
+    for timer.value in (-1, 30, 29, 1, -1, -1):
+        sched.at(1000)
+        sent.append(len(fw.calls('fw_send')))
+    assert sent == [0, 0, 0, 0, closes, closes]
+
+
 def test_dark_and_quiet_it_runs_every_dark_poll(fw):
     sched = Scheduling(fw)
     C.c_int.in_dll(fw.lib, 'ui_loop__dark_quiet').value = 1
