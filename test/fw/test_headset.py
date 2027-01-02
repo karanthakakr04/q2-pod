@@ -1594,6 +1594,21 @@ def test_a_closed_socket_is_closed_and_tried_again(fw):
     assert kernel.closed.count(AAP) >= 2 and len(kernel.sockets) >= 2
 
 
+def test_a_socket_whose_first_read_fails_is_closed_and_tried_again(fw):
+    kernel = Kernel(fw, packets=[b'\x04'], passes=12)
+    fw.mock('fw_recv', lambda *_: kernel.packets.clear() or -1)  # reset by the headset: readable, with nothing to read
+    kernel.run()
+    assert kernel.closed.count(AAP) >= 2 and len(kernel.sockets) >= 2
+
+
+@pytest.mark.parametrize('nth', [1, 2, 3], ids=['hello', 'flags', 'notify'])
+def test_a_handshake_sent_only_in_part_closes_the_socket_and_tries_again(fw, nth):
+    kernel, sends = Kernel(fw, passes=12), iter(range(1, 99))
+    fw.mock('fw_send', lambda *args: 1 if next(sends) == nth else kernel.send(*args))
+    kernel.run()
+    assert len(kernel.sockets) == 2 and kernel.delivered == nth - 1 + 3
+
+
 def test_airpods_recover_from_eof_after_reports_while_pause_still_works(fw):
     """Only AACP drops. A pick racing the close belongs to the old socket, but AVRCP still controls playback."""
     player, state = Player(fw), hs(fw)
@@ -2203,6 +2218,14 @@ def test_a_pairing_code_still_being_written_is_shown_once_the_request_is_whole(f
     assert C.CFUNCTYPE(C.c_int, C.c_void_p)(fn)(data) == 0
     (_, (kind, text, *_)), = fw.calls('fw_btctl_reply')
     assert kind == 5 and C.string_at(text) == b'yes'
+
+
+def test_a_prompt_that_asks_for_no_pairing_stays_open(fw):
+    from test_nav_paint import World
+    win = World(fw).window('confirminfo_dialog', 'dialog')  # Shut Down?, Delete and the rest load here too
+    fw.fn('headset_pair_window', None, C.c_void_p)(win)
+    fw.fn('headset_poll', None)()
+    assert not fw.calls('dialog_quit')
 
 
 def test_pair_code_cancels_only_its_own_disconnected_dialog_then_allows_a_retry(fw, st, stock_status):
