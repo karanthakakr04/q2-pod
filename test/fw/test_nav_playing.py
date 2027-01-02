@@ -937,6 +937,29 @@ def test_no_lcd_paints_nothing(fw, st, ui):
     assert canvas.rects == canvas.texts == []
 
 
+def test_the_bars_battery_is_drawn_as_its_slot_paints(fw, st, ui):
+    theme(fw, st, BATTERY=1)
+    bar = Bar(fw, ui)
+    want = Paint(fw, ui, bar)()
+    canvas = Canvas(fw)
+    for w in (bar.icon, bar.slot):
+        assert not canvas.texts
+        fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)(w, canvas.p)
+    assert canvas.texts == want.texts and want.texts
+
+
+def test_the_bars_clock_is_set_at_once_when_24_hour_time_is_switched(fw, st, ui):
+    theme(fw, st)
+    bar, canvas, full = Bar(fw, ui), Canvas(fw), fw.var('g_time24h_flag', C.c_ubyte)
+    due = []
+    for full.value in (0, 0, 1, 1, 0):
+        st.clock_timer = ui.timer_add(0, 0, 60000)  # its next minute
+        fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)(bar.bar, canvas.p)
+        due.append([ui.timers[t][2] for t in ui.due('clock_due')])
+        ui.timers.clear()
+    assert due == [[], [], [0], [], [0]]
+
+
 # Classic's battery: the set's body with its outline and gloss, Icon or Percent Inside.
 def classic_battery(fw, st, ui, light=0, mode=0):
     theme(fw, st, CLASSIC, light, BATTERY=mode)
@@ -1415,6 +1438,16 @@ def test_the_next_pages_title_replaces_the_last(fw, st, ui):
     ui.run_all('bar_repaint')
     bar_title(fw, bar, window(ui, 'sound_page', 'Sound'))
     assert ui.text(bar.clock) == 'Sound' and len(ui.due('bar_repaint')) == 1 and not ui.due('clock_due')
+
+
+def test_the_minute_changing_leaves_a_pages_title_in_the_clocks_place(fw, st, ui):
+    theme(fw, st, TIMETITLE=0)
+    bar = Bar(fw, ui)
+    bar_title(fw, bar, window(ui, 'display_page', 'Display'))
+    fw.mock('fw_time', lambda *_: 1700000000)
+    fw.mock('fw_localtime_r', lambda when, out, *_: C.memmove(out, struct.pack('<3i', 0, 6, 18), 12) and out)
+    fw.fn('clock_show', None)()
+    assert ui.text(bar.clock) == 'Display'
 
 
 def test_a_card_themes_caps_bar_names_the_page_in_capitals_once(fw, st, ui):

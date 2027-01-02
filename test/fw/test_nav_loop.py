@@ -1827,6 +1827,25 @@ def test_dark_and_quiet_the_loop_idles_long(fw, stock_bytes, st):
     assert loop() == [O['DARK_IDLE_SLEEP_MS']] and loop.dark_quiet() == 1 and st('dark').value & 1
 
 
+def test_the_clock_is_read_again_as_the_screen_wakes(fw, stock_bytes, st):
+    """A time set while dark (the network's, say): its timer waits for the end of a minute that is over."""
+    loop = Loop(fw, stock_bytes, lit=False)
+    bar = loop.ui.wm.add(W(loop.ui, 'system_bar'))
+    label = bar.add(W(loop.ui, 'label', 'label_clock'))
+    fw.var('fw_ctx_system_bar', C.c_void_p).value = bar.p
+    fw.var('g_time24h_flag', C.c_ubyte).value = 1
+    clock = [0, 6, 18]
+    fw.mock('fw_localtime_r', lambda when, out, *_: C.memmove(out, struct.pack('<3i', *clock), 12) and out)
+    fw.fn('clock_show', None)()
+    assert label.utf8 == b'18:06'
+    clock[1:] = [41, 20]
+    loop()
+    assert label.utf8 == b'18:06'  # nothing shows while dark
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    loop(20)
+    assert label.utf8 == b'20:41'
+
+
 @pytest.mark.parametrize('why', ['playing', 'dac', 'wake', 'airplay', 'receiver'])
 def test_dark_but_busy_the_loop_idles_short(fw, stock_bytes, st, why):
     loop = Loop(fw, stock_bytes, lit=False)

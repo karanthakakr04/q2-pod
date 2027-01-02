@@ -2075,6 +2075,18 @@ def test_status_bar_goes_by_the_light_half_of_the_theme_shown(fw, world, scheme)
     assert sorted(rows) == list(range(26)) and luma(rgb_of(rows[0])) > luma(rgb_of(rows[23]))
 
 
+@pytest.mark.parametrize('light, key', [('0', 'ACCENT'), ('1', 'CLASSIC_LIGHT_ACCENT')])
+def test_status_bar_takes_the_custom_accent_stored_for_the_theme_it_names(fw, world, light, key):
+    bar = system_bar(fw, world)
+    custom = {key: O['CUSTOM_ACCENT'], key + '_R': 0x20, key + '_G': 0x90, key + '_B': 0x40}
+
+    def painted(number, **keys):
+        theme(fw, number, LIGHT=light, **keys)
+        return fw.fn('bar_scheme', C.c_void_p)(), bg_canvas(fw, bar).fills
+    own = painted(CLASSIC, **custom)
+    assert own[0] == fw.fn('scheme', C.c_void_p)() and painted(MINIMAL, STATUSBAR='3', **custom) == own
+
+
 def test_painting_the_bar_keeps_its_clock_and_title_current(fw, world, st):
     theme(fw, CLASSIC)
     bar = system_bar(fw, world)
