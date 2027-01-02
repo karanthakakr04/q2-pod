@@ -63,6 +63,27 @@ def test_a_private_session_turned_on_and_off_at_once_still_leaves_the_song_playi
     assert plays(q.disk.files[PLAYS_FILE]) == [(key_of(ALPHA + '02 Noon.flac'), 1)]
 
 
+def test_a_private_session_over_before_the_stopped_song_plays_leaves_that_play_a_listen(q2):  # noqa: F811
+    q = playing(q2, 30)
+    q.stop()
+    private(q)
+    private(q)
+    q.start()
+    q.play_for(SECONDS - 1)
+    assert logged(q) == ['Dawn']
+    assert plays(q.disk.files[PLAYS_FILE]) == [(key_of(ALPHA + '01 Dawn.flac'), 1)]
+
+
+def test_a_private_session_switched_as_a_song_repeats_keeps_that_repeat_private(q2):  # noqa: F811
+    q = playing(q2, SECONDS - 1)
+    assert logged(q) == ['Dawn']
+    q.file_sec = 0  # the repeat's first second, not yet looked at
+    private(q)
+    private(q)
+    q.play_for(SECONDS - 1)
+    assert logged(q) == ['Dawn'] and plays(q.disk.files[PLAYS_FILE]) == [(key_of(ALPHA + '01 Dawn.flac'), 1)]
+
+
 def test_entering_private_session_keeps_earlier_counts_and_listens(q2):  # noqa: F811
     q = playing(q2, SECONDS + 30)
     assert logged(q) == ['Dawn']
