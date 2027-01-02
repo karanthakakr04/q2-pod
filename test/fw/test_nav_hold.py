@@ -4941,6 +4941,15 @@ def test_low_battery_keeps_only_the_settled_long_tracks_place(player, recs, fw, 
     assert player.places() == ([(key_of(LONG), want)] if want else [])
 
 
+def test_low_battery_files_no_place_for_an_ordinary_song(player, recs, fw):
+    player.play([recs(path=LONG), recs(path='/mnt/mmc/Music/short.flac')])
+    player.poll(100), player.poll(101), player.poll(120)
+    player.mcl.pos, player.total = 1, 180
+    player.poll(0), player.poll(1), player.poll(90)
+    fw.fn('resume_checkpoint', None)()
+    assert player.places() == [(key_of(LONG), 120)]
+
+
 @pytest.mark.parametrize('end', ['ringnav_clean_end', 'ringnav_standby', 'ringnav_reboot', 'ringnav_hand_over'])
 @pytest.mark.parametrize('change', ['playing', 'stopped', 'next', 'pending'])
 def test_a_clean_end_and_standby_keep_the_settled_long_track_s_place(player, recs, fw, st, end, change):
