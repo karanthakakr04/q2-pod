@@ -2085,6 +2085,21 @@ def test_the_remaining_time_repaints_once_after_the_frame(fw, ui, now, st):
     assert ui.invalidated(now.remain) == [now.remain] and st.np_remain_timer == 0
 
 
+@pytest.mark.parametrize('layout, due', [('beside', 1), ('under', 0)])
+def test_a_paint_that_finds_a_new_remaining_time_beside_the_bar_repaints_it(fw, ui, mcl, st, layout, due):
+    theme(fw, st, CLASSIC)
+    Bar(fw, ui)
+    page, canvas = Now(fw, ui, mcl, st, layout=layout), Canvas(fw)
+    paint = fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)
+    paint(page.win, canvas.p)
+    ui.run_all('remain_due')
+    paint(page.win, canvas.p)
+    assert not ui.due('remain_due')  # the same time: nothing to paint again
+    ui.ints[page.slider, b'value'] += 30
+    paint(page.win, canvas.p)
+    assert len(ui.due('remain_due')) == due
+
+
 # Scrub: a double Centre press, the wheel previews, one press commits.
 def press(now, at):
     now.ui.now = at
@@ -2119,6 +2134,14 @@ def test_the_wheel_previews_the_target_in_steps_and_one_press_seeks_there(fw, ui
     press(now, ui.now + 1000)
     assert now.seeks() == [to - step] and st.scrub == 0 and now.fill() != 0xffffffff
     assert len(ui.due('settle_poll')) == 1  # the bar holds the target until the player gets there
+
+
+def test_an_open_scrub_takes_the_wheel_from_the_volume(fw, keys, now, st):
+    """The way a key comes (ringnav): without a scrub the wheel on this page is stock's volume."""
+    assert keys(KEY_NEXT) == 0
+    assert keys(KEY_CENTER, 300) == STOP and keys(KEY_CENTER, 50) == STOP and st.scrub == 1
+    assert keys(KEY_NEXT, 300) == STOP and now.value() == now.sec + O['SCRUB_STEP']
+    assert keys(KEY_PREV, 300) == STOP and now.value() == now.sec
 
 
 def test_a_fast_spin_steps_further_than_slow_ticks(fw, ui, mcl, st):
@@ -2235,6 +2258,21 @@ def test_a_paused_seek_a_second_away_still_waits_for_play(fw, ui, mcl, st):
     assert fw.calls('playing_timer_start') == []
     now.status = 2  # Play: a second from the target is there
     assert ui.run(settle) == 0 and len(fw.calls('playing_timer_start')) == 1
+
+
+def test_a_wake_keeps_the_bar_of_a_seek_that_waits_for_play(fw, ui, mcl, st):
+    """The update owed from the dark would put the bar back at the player's second, which has not moved yet."""
+    theme(fw, st, CLASSIC)
+    now = Now(fw, ui, mcl, st, sec=50, total=200, status=3)
+    scrub(now)
+    ui.now += 300
+    now.key(KEY_NEXT)
+    press(now, ui.now + 1000)
+    at, shown = now.value(), st.np_seen
+    assert at != 50 and st.settle_timer
+    st.np_stale = 1  # a tick the dark screen skipped
+    fw.fn('np_update_poll', None)()
+    assert now.value() == at and st.np_stale == 1 and st.np_seen == shown
 
 
 def test_a_seek_the_player_never_reaches_gives_up_after_a_while_playing(fw, ui, now):
@@ -2384,6 +2422,18 @@ def test_a_volume_dialog_over_another_page_stays(fw, ui, now, st):
     ui.top = vol
     fw.fn(ui_name(fw.lib, 'scrub_start'), None)()
     assert fw.calls('window_close') == [] and st.scrub == 1
+
+
+def test_centre_under_the_volume_band_is_now_playings_own_press(fw, keys, ui, now, st):
+    """A press with the band still up waits for a second one, as on the page; the wheel, the volume's, leaves it waiting."""
+    vol = ui.widget(ui.wm, 'volume_dialog', 0, 200, 375, 120, kind='dialog')
+    ui.set_str(vol, b'name', b'volume_dialog')
+    ui.top = vol
+    assert keys(KEY_CENTER) == STOP
+    single, = ui.due('np_single')
+    keys(KEY_NEXT, 50)
+    assert ui.due('np_single') == [single]
+    assert keys(KEY_CENTER, 50) == STOP and st.scrub == 1 and not ui.due('np_single')
 
 
 def test_the_page_going_mid_scrub_seeks_nowhere_and_forgets_it(fw, ui, now, st):
