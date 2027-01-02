@@ -349,6 +349,22 @@ def open_time(fw, ui, twelve=True, at=(4, 2, 4, 21, 5)):
     return top, title
 
 
+def test_set_times_page_is_laid_out_as_it_loads(fw, classic, st):
+    """Before stock's init, which sets each selector's row by the height it finds (clock.c time_open)."""
+    boxes = []
+    for load in (0, 1):
+        ui = Ui(fw)
+        top = time_window(ui)
+        if load:
+            st('theme_booted').value = 1  # the system bar's own load came first
+            fw.mock('stock_ui_load_trampoline', lambda *_: top.p)
+            assert fw.fn('ringnav_ui_load', C.c_void_p, C.c_char_p, C.c_void_p)(b'manualtime_page', None) == top.p
+        else:
+            fw.fn('time_open', None, C.c_void_p)(top.p)
+        boxes.append([w.box() + (w.opacity,) for w in map(top.find, (b'tselector_hour', b'tselector_year', b'btn_enter'))])
+    assert boxes[0] == boxes[1]
+
+
 def test_after_a_swipe_to_the_time_the_wheel_turns_the_hour_and_no_hidden_month(fw, keys, classic):
     """A 12-hour clock's page has six fields, its AM or PM the last."""
     top, _ = open_time(fw, Ui(fw))
@@ -356,6 +372,16 @@ def test_after_a_swipe_to_the_time_the_wheel_turns_the_hour_and_no_hidden_month(
     top.find(b'slide_view').ints[b'value'] = 1  # swiped to the time
     keys(KEY_NEXT)
     assert (index(top, 'tselector_hour'), index(top, 'tselector_month')) == (22, 2)
+
+
+@pytest.mark.parametrize('hour, to', [(9, 15), (15, 9)])
+def test_a_24_hour_clocks_hour_dragged_past_noon_stays_there(fw, keys, classic, hour, to):
+    ui = Ui(fw)
+    top, _ = open_time(fw, ui, twelve=False, at=(4, 2, 4, hour, 5))
+    dragged = top.find(b'tselector_hour')
+    dragged.int(SELECTOR_INDEX, to)
+    ui.emit(dragged, EVT_VALUE_CHANGED)
+    assert index(top, 'tselector_hour') == to
 
 
 DATE = {b'tselector_year': 2022, b'tselector_month': 1, b'tselector_day': 1}  # what each stock selector's option 0 means
