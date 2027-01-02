@@ -810,6 +810,29 @@ def test_paused_it_holds_and_on_play_goes_on_from_there(fw):
     assert p.at(11, 100) == held and p.at(11, 100) == held + 100
 
 
+def test_after_a_pause_the_next_second_sets_the_clock_again(fw):
+    """On Play it goes on from a guess, 300 ms late here: the next change of the second is measured, not narrowed to the guess."""
+    p = Player(fw)
+    p.at(10, 0)
+    p.at(11, 1000)
+    p.status = 3
+    p.at(11, 300)
+    p.status = 2
+    p.at(11, 0)
+    assert p.at(12, 900) == 12000 + 250 // 2
+    assert (state(fw).lo + p.now, state(fw).hi + p.now) == (12000, 12250)
+
+
+def test_a_second_seen_sooner_after_its_change_narrows_the_clock(fw):
+    p = Player(fw)
+    p.at(10, 0)
+    p.at(11, 1000)  # 0 to 250 ms after the change
+    p.at(12, 950)   # 50 ms sooner than a second later: no more than 200 ms after this one
+    assert (state(fw).lo + p.now, state(fw).hi + p.now) == (12000, 12200)
+    p.at(13, 1100)  # 100 ms later: 100 ms or more after this one
+    assert (state(fw).lo + p.now, state(fw).hi + p.now) == (13100, 13250)
+
+
 def test_lyrics_sec_lets_the_clock_go(fw):
     p = Player(fw)
     p.at(10, 0)
@@ -1340,6 +1363,27 @@ def test_rows_of_another_song_make_their_own_table_and_keep_it(fw):
     measured = page.measured
     page.build([(2, 'other'), (3, 'song')])
     assert page.rows() == 1 and page.measured == measured  # a refresh keeps it, laid out
+
+
+def test_a_rows_paint_hook_draws_its_line_in_now_playings_lyrics(fw, st):
+    page = Page(fw, [(1, 'La la'), (2, 'Di da')])
+    page.rows()
+    page.paint(0)
+    drawn = [e for e in page.events if e[0] == 'draw']
+    hook = fw.fn('ringnav_paint', C.c_int, C.c_void_p, C.c_void_p)
+    st('np_lrc', C.c_void_p).value = page.at
+    page.events.clear()
+    hook(page.label(0), C.addressof(page.canvas))
+    assert drawn and [e for e in page.events if e[0] == 'draw'] == drawn
+
+
+def test_plain_lyrics_of_as_many_lines_do_not_keep_the_last_song_s(fw):
+    published(fw, b'[00:01.00]one\n[00:02.00]two\n')
+    page = Page(fw, [(1, 'one'), (2, 'two')])
+    assert page.rows() == 1
+    fw.fn('lyrics_publish', None, C.POINTER(Line), C.c_uint, C.POINTER(Mark))(None, 0, None)  # the next song's have no times
+    page.build([(1, 'three'), (2, 'four')])
+    assert page.rows() == 1 and lines_of(state(fw).tab) == [(1000, 'three', []), (2000, 'four', [])]
 
 
 def test_unsynced_rows_never_play(fw):
